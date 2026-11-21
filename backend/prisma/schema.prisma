@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum AlertStatus {
+  CREATED
+  SENDING
+  DELIVERED
+  FAILED
+  ACKNOWLEDGED
+  RESOLVED
+  CANCELLED
+}
+
+enum ClusterStatus {
+  ACTIVE
+  RESOLVED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  TELEGRAM
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum LiveSessionStatus {
+  ACTIVE
+  ENDED
+  ERROR
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  phone         String?
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastActiveAt  DateTime?
+  
+  trustedContacts   TrustedContact[]
+  emergencyAlerts   EmergencyAlert[]
+  incidentRecords   IncidentRecord[]
+  notifications     Notification[]
+  geminiUsage       GeminiUsage[]
+  liveSessions      GeminiLiveSession[]
+}
+
+model AdminConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AdminSession {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+}
+
+model TrustedContact {
+  id             String    @id @default(cuid())
+  userId         String
+  name           String
+  email          String?
+  phone          String?
+  telegramChatId String?
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmergencyAlert {
+  id           String      @id @default(cuid())
+  userId       String
+  status       AlertStatus @default(CREATED)
+  latitude     Float?
+  longitude    Float?
+  locationName String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  resolvedAt   DateTime?
+  
+  user      User                    @relation(fields: [userId], references: [id])
+  locations EmergencyLocation[]
+  clusters  EmergencyClusterAlert[]
+}
+
+model EmergencyLocation {
+  id         String   @id @default(cuid())
+  alertId    String
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime @default(now())
+  
+  alert EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+}
+
+model EmergencyCluster {
+  id           String        @id @default(cuid())
+  centerLat    Float
+  centerLon    Float
+  radiusKm     Float         @default(1.0)
+  userCount    Int           @default(0)
+  locationName String?
+  status       ClusterStatus @default(ACTIVE)
+  detectedAt   DateTime      @default(now())
+  resolvedAt   DateTime?
+  
+  alerts EmergencyClusterAlert[]
+}
+
+model EmergencyClusterAlert {
+  id        String @id @default(cuid())
+  clusterId String
+  alertId   String
+  
+  cluster EmergencyCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  alert   EmergencyAlert   @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  
+  @@unique([clusterId, alertId])
+}
+
+model IncidentRecord {
+  id           String   @id @default(cuid())
+  userId       String
+  title        String
+  description  String?
+  category     String
+  incidentDate DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evidence IncidentEvidence[]
+}
+
+model IncidentEvidence {
+  id         String   @id @default(cuid())
+  incidentId String
+  fileName   String
+  fileType   String
+  filePath   String
+  fileSize   Int
+  uploadedAt DateTime @default(now())
+  
+  incident IncidentRecord @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+}
+
+model NotificationDelivery {
+  id             String              @id @default(cuid())
+  notificationId String
+  channel        NotificationChannel
+  status         DeliveryStatus      @default(PENDING)
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  error          String?
+  
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+}
+
+model GeminiUsage {
+  id           String   @id @default(cuid())
+  userId       String?
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  feature      String
+  createdAt    DateTime @default(now())
+  
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model GeminiLiveSession {
+  id              String            @id @default(cuid())
+  userId          String
+  startedAt       DateTime          @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+  status          LiveSessionStatus @default(ACTIVE)
+  
+  user User @relation(fields: [userId], references: [id])
+}
+
+model WebsiteSettings {
+  id        String   @id @default(cuid())
+  name      String   @default("SafeSpace 2026")
+  tagline   String   @default("Your Safety. Your Privacy. Your Freedom.")
+  logoPath  String?
+  updatedAt DateTime @updatedAt
+}

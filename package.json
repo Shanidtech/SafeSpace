@@ -1,0 +1,17 @@
+{
+  "name": "safespace-2026",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "admin",
+    "user-app"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:admin": "npm run dev --workspace=admin",
+    "dev:user": "npm run dev --workspace=user-app",
+    "build": "npm run build --workspaces",
+    "install:all": "npm install --workspaces"
+  }
+}

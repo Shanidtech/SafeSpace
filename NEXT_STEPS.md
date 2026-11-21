@@ -1,68 +1,27 @@
 # SafeSpace 2026 — Next Steps
 
 ## Completed Milestones
-- [x] Phase 1: Project scaffold, Git, checkpoint docs, monorepo setup
+- [x] Phase 1: Project scaffold, Git, checkpoint docs, monorepo setup (`4eb6522`)
 - [x] Phase 2: Database schema (15 models), Prisma Client generation, backend foundation
 - [x] Phase 3: Single Super Admin auth system & protected routes
-- [x] Phase 4: Complete Admin Panel UI (Next.js 14 App Router, Dark AI theme, 14 routes compiled to static production)
-- [x] Backend route hookups: `auth.ts`, `admin.ts`, `users.ts` wired to controllers
+- [x] Phase 4: Complete Admin Panel UI (Next.js 14 App Router, Dark AI theme, 14 routes compiled to static production, `dee3957`)
+- [x] Phase 5: Backend Emergency SOS, 1km Hotspot Clustering (>=4 distinct users) & Notification Dispatch (Email + Telegram)
+- [x] Phase 6: Gemini AI (`gemini-3.8-flash`) Chat & Threat Analysis Services
+- [x] Phase 7: Complete User Application UI & Feature Set (Next.js 14 App Router, Dark AI theme, 16 static routes compiled to production)
 
 ---
 
-## Current Target: Phase 5 — Emergency SOS, Hotspots & Incident Documentation
+## Current Target: End-to-End Operational Testing & Deployment
 
-### 1. Emergency Hotspot Clustering Service
-- [ ] Implement `backend/src/services/clusterService.ts`
-  - Implement spherical Haversine distance formula: `calculateHaversineDistance(lat1, lon1, lat2, lon2)`
-  - Algorithmic cluster detection: 1.0 km spatial radius
-  - Trigger threshold: strictly MORE THAN 3 DISTINCT USERS (4+ individuals required to form cluster)
-  - Auto-recalculation on new emergency reports or alert resolutions
-  - Cluster status lifecycle: `ACTIVE` -> `RESOLVED`
-  - Centroid reverse geocoding with OpenStreetMap Nominatim API fallback
+### 1. Database & Environment Verification
+- [ ] Ensure local MySQL service is active on `127.0.0.1:3306` with database `safespace`.
+- [ ] Run `npx prisma db push` or migrations to ensure all 15 tables are initialized in the live database.
+- [ ] Execute `POST /api/admin/setup` with `ADMIN_SETUP_KEY` (`SafeSpace2026_Setup_ChangeThisToARandomSecret`) to create the initial Super Admin account.
 
-### 2. Emergency Alert Controller & Routes
-- [ ] Implement `backend/src/controllers/emergencyController.ts`
-  - `POST /api/emergency/alert` — Trigger one-tap SOS (status: `CREATED`), persist coordinates, trigger cluster detection, broadcast via Socket.io, dispatch contact notifications
-  - `POST /api/emergency/alert/:id/location` — Periodic GPS tracking update during active emergency (`EmergencyLocation` record)
-  - `POST /api/emergency/alert/:id/resolve` — Resolve alert by user or authorized responder, recalculate clusters
-  - `DELETE /api/emergency/alert/:id` — Cancel false alarm with safeguards
-  - `GET /api/emergency/alerts` — User's emergency history
-  - `GET /api/emergency/alert/:id` — Single alert telemetry
-  - Connect all handlers to `backend/src/routes/emergency.ts`
-
-### 3. Incident Documentation System (Private Vault)
-- [ ] Implement `backend/src/controllers/incidentController.ts`
-  - `POST /api/incidents` — Create incident record (title, description, category, incidentDate)
-  - `GET /api/incidents` — User's incident history (Strict user ownership check)
-  - `GET /api/incidents/:id` — Single incident with private evidence files (Strict user ownership check)
-  - `PUT /api/incidents/:id` — Update incident details
-  - `DELETE /api/incidents/:id` — Delete incident and purge stored evidence files
-  - `POST /api/incidents/:id/evidence` — Secure file upload (images, audio, video, documents via Multer)
-  - `DELETE /api/incidents/:id/evidence/:evidenceId` — Remove evidence item
-  - Connect all handlers to `backend/src/routes/incidents.ts`
-  - Enforce zero admin access to private text or evidence files
-
-### 4. Notification Service (Email & Telegram)
-- [ ] Implement `backend/src/services/notificationService.ts`
-  - Nodemailer email dispatcher with emergency alert template
-  - Telegram Bot API alert dispatcher with verified chat IDs
-  - Delivery logging in `Notification` and `NotificationDelivery` tables
-  - Graceful decoupling: Emergency SOS succeeds even if an external notification fails
-
----
-
-## Future Target: Phase 6 — Gemini AI Core & Gemini Live Voice Assistant
-- [ ] Implement `backend/src/services/geminiService.ts` using `@google/genai` (strictly Gemini only, model `gemini-3.8-flash`)
-- [ ] Implement safety assessment, suspicious message analysis, suspicious link analysis, and stalking pattern detection
-- [ ] Implement `backend/src/services/geminiLiveService.ts` for bidirectional voice session management
-- [ ] Connect handlers to `backend/src/routes/gemini.ts`
-
----
-
-## Future Target: Phase 7 — User Application (`/user-app`)
-- [ ] Citizen registration, login, session management
-- [ ] AI-focused user dashboard (Gemini AI & Gemini Live as primary features)
-- [ ] One-tap SOS trigger with real-time GPS sharing
-- [ ] Trusted contacts manager
-- [ ] Private incident documentation vault
-- [ ] Digital safety tools (suspicious link & message analyzer)
+### 2. Live Integration Testing
+- [ ] User flow: Register new account at `http://localhost:3001/register`, sign in, and configure up to 10 trusted contacts.
+- [ ] Emergency flow: Trigger one-tap SOS with GPS coordinates, observe 5-second countdown abort guard, verify active alert state, and mark as resolved.
+- [ ] Hotspot flow: Simulate multiple emergency alerts within a 1km radius from >=4 distinct users to observe active hotspot cluster generation in Admin Hotspots view.
+- [ ] AI Safety flow: Run multi-turn chat at `/chat`, evaluate suspicious messages and links at `/safety-tools`, and test Gemini Live voice session tracking at `/live`.
+- [ ] Incident Vault flow: Create a private incident at `/incidents`, upload evidence files (images/documents), verify retrieval, and confirm admin has zero access to private evidence.
+- [ ] Admin flow: Sign in at `http://localhost:3000/login`, inspect dashboard widgets, user directory, emergency feeds, Gemini token stats, and brand settings.

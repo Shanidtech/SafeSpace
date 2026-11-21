@@ -1,31 +1,36 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth';
+import {
+  triggerSOS,
+  updateAlertLocation,
+  resolveAlert,
+  cancelAlert,
+  getActiveAlert,
+  getMyAlertHistory,
+  getAlertById,
+} from '../controllers/emergencyController';
 
 const router = Router();
 
-// POST /api/emergency/alert — Trigger SOS
-router.post('/alert', authMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// POST /api/emergency/alert — Trigger one-tap SOS
+router.post('/alert', authMiddleware, triggerSOS);
 
-// POST /api/emergency/alert/:id/location — Update location during active alert
-router.post('/alert/:id/location', authMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// GET /api/emergency/active — Check if current user has an active SOS
+router.get('/active', authMiddleware, getActiveAlert);
 
-// POST /api/emergency/alert/:id/resolve — User resolves alert
-router.post('/alert/:id/resolve', authMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// POST /api/emergency/alert/:id/location — Update GPS coordinates during active alert
+router.post('/alert/:id/location', authMiddleware, updateAlertLocation);
 
-// GET /api/emergency/alerts — Get user's alert history
-router.get('/alerts', authMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// POST /api/emergency/alert/:id/resolve — User or responder resolves alert
+router.post('/alert/:id/resolve', authMiddleware, resolveAlert);
 
-// GET /api/emergency/alert/:id — Get single alert details
-router.get('/alert/:id', authMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// DELETE /api/emergency/alert/:id — Cancel false alarm with safeguards
+router.delete('/alert/:id', authMiddleware, cancelAlert);
+
+// GET /api/emergency/alerts — Get user's emergency alert history
+router.get('/alerts', authMiddleware, getMyAlertHistory);
+
+// GET /api/emergency/alert/:id — Get details of a single alert
+router.get('/alert/:id', authMiddleware, getAlertById);
 
 export default router;

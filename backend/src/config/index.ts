@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
-dotenv.config();
+import path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '..', '.env') });
 
 const required = (key: string): string => {
   const val = process.env[key];

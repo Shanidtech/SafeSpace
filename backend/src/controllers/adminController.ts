@@ -176,43 +176,119 @@ export const getDashboard = async (
   next: NextFunction
 ): Promise<void> => {
   try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     const [
       totalUsers,
       activeUsers,
+      suspendedUsers,
       totalAlerts,
       activeAlerts,
       activeClusters,
       totalIncidents,
       totalGeminiRequests,
-      activeGeminiSessions,
+      geminiRequestsToday,
+      geminiLiveActive,
+      tokenAgg,
+      recentAlerts,
+      recentUsers,
     ] = await Promise.all([
       prisma.user.count(),
-      prisma.user.count({ where: { status: 'ACTIVE' } }),
-      prisma.emergencyAlert.count(),
-      prisma.emergencyAlert.count({
-        where: { status: { in: ['CREATED', 'SENDING', 'DELIVERED'] } },
+
+      prisma.user.count({
+        where: { status: 'ACTIVE' },
       }),
-      prisma.emergencyCluster.count({ where: { status: 'ACTIVE' } }),
+
+      prisma.user.count({
+        where: { status: 'SUSPENDED' },
+      }),
+
+      prisma.emergencyAlert.count(),
+
+      prisma.emergencyAlert.count({
+        where: {
+          status: { in: ['CREATED', 'SENDING', 'DELIVERED'] },
+        },
+      }),
+
+      prisma.emergencyCluster.count({
+        where: { status: 'ACTIVE' },
+      }),
+
       prisma.incidentRecord.count(),
+
       prisma.geminiUsage.count(),
-      prisma.geminiLiveSession.count({ where: { status: 'ACTIVE' } }),
+
+      prisma.geminiUsage.count({
+        where: { createdAt: { gte: today } },
+      }),
+
+      prisma.geminiLiveSession.count({
+        where: { status: 'ACTIVE' },
+      }),
+
+      prisma.geminiUsage.aggregate({
+        _sum: {
+          inputTokens: true,
+          outputTokens: true,
+        },
+      }),
+
+      prisma.emergencyAlert.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+        },
+      }),
+
+      prisma.user.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          createdAt: true,
+          status: true,
+        },
+      }),
     ]);
 
     res.json({
       success: true,
       data: {
-        users: { total: totalUsers, active: activeUsers },
-        alerts: { total: totalAlerts, active: activeAlerts },
-        clusters: { active: activeClusters },
-        incidents: { total: totalIncidents },
-        gemini: { totalRequests: totalGeminiRequests, activeLiveSessions: activeGeminiSessions },
-        generatedAt: new Date().toISOString(),
+        counts: {
+          totalUsers,
+          activeUsers,
+          suspendedUsers,
+          activeAlerts,
+          totalAlerts,
+          activeClusters,
+          totalIncidents,
+          geminiLiveActive,
+          geminiRequestsToday,
+        },
+        recentAlerts,
+        recentUsers,
+        geminiStats: {
+          totalRequests: totalGeminiRequests,
+          totalInputTokens: tokenAgg._sum.inputTokens ?? 0,
+          totalOutputTokens: tokenAgg._sum.outputTokens ?? 0,
+        },
       },
     });
   } catch (err) {
     next(err);
   }
 };
+
 
 // GET /api/admin/users
 export const getUsers = async (
@@ -229,8 +305,8 @@ export const getUsers = async (
     const where: Record<string, unknown> = {};
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, } },
+        { email: { contains: search, } },
       ];
     }
     if (status && ['ACTIVE', 'INACTIVE', 'SUSPENDED'].includes(status)) {
@@ -421,6 +497,7 @@ export const getEmergencyClusters = async (
   }
 };
 
+
 // GET /api/admin/incidents/stats
 export const getIncidentStats = async (
   _req: AdminRequest,
@@ -428,36 +505,61 @@ export const getIncidentStats = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const total = await prisma.incidentRecord.count();
+    const totalIncidents = await prisma.incidentRecord.count();
 
-    // Group by category
+    // Aggregate incident counts by category
     const byCategory = await prisma.incidentRecord.groupBy({
       by: ['category'],
       _count: { _all: true },
       orderBy: { _count: { category: 'desc' } },
     });
 
-    // Recent (last 30 days)
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const recentCount = await prisma.incidentRecord.count({
-      where: { createdAt: { gte: thirtyDaysAgo } },
-    });
+    // Generate daily incident trends for the last 30 days
+    const recentTrends: { date: string; count: number }[] = [];
+
+    const trendQueries = [];
+
+    for (let i = 29; i >= 0; i--) {
+      const start = new Date();
+      start.setDate(start.getDate() - i);
+      start.setHours(0, 0, 0, 0);
+
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+
+      trendQueries.push(
+        prisma.incidentRecord.count({
+          where: {
+            createdAt: {
+              gte: start,
+              lt: end,
+            },
+          },
+        }).then((count) => ({
+          date: start.toISOString().split('T')[0],
+          count,
+        }))
+      );
+    }
+
+    recentTrends.push(...(await Promise.all(trendQueries)));
 
     res.json({
       success: true,
       data: {
-        total,
-        recentCount,
-        byCategory: byCategory.map((b) => ({
-          category: b.category,
-          count: b._count._all,
+        totalIncidents,
+        byCategory: byCategory.map((item) => ({
+          category: item.category,
+          count: item._count._all,
         })),
+        recentTrends,
       },
     });
   } catch (err) {
     next(err);
   }
 };
+
 
 // GET /api/admin/gemini/stats
 export const getGeminiStats = async (
@@ -513,48 +615,116 @@ export const getGeminiStats = async (
   }
 };
 
+
 // GET /api/admin/analytics
 export const getAnalytics = async (
-  _req: AdminRequest,
+  req: AdminRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
-    // User growth: last 7 days
-    const days = 7;
-    const userGrowth: { date: string; count: number }[] = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const start = new Date();
-      start.setDate(start.getDate() - i);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(start);
-      end.setHours(23, 59, 59, 999);
-      const count = await prisma.user.count({ where: { createdAt: { gte: start, lte: end } } });
-      userGrowth.push({ date: start.toISOString().split('T')[0], count });
-    }
+    const timeframe = String(req.query.timeframe || '30d');
 
-    // Alert trend: last 7 days
-    const alertTrend: { date: string; count: number }[] = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const start = new Date();
-      start.setDate(start.getDate() - i);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(start);
-      end.setHours(23, 59, 59, 999);
-      const count = await prisma.emergencyAlert.count({
-        where: { createdAt: { gte: start, lte: end } },
-      });
-      alertTrend.push({ date: start.toISOString().split('T')[0], count });
-    }
+    const daysMap: Record<string, number> = {
+      '7d': 7,
+      '30d': 30,
+      '90d': 90,
+    };
+
+    const days = daysMap[timeframe];
+    const startDate = days
+      ? new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+      : undefined;
+
+    const dateFilter = startDate
+      ? { createdAt: { gte: startDate } }
+      : {};
+
+    const [
+      totalUsers,
+      activeUsers,
+      suspendedUsers,
+      totalEmergencies,
+      resolvedEmergencies,
+      hotspotsDetected,
+      totalIncidents,
+      incidentCategories,
+      totalGeminiRequests,
+      geminiTokens,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { status: 'ACTIVE' } }),
+      prisma.user.count({ where: { status: 'SUSPENDED' } }),
+
+      prisma.emergencyAlert.count({ where: dateFilter }),
+      prisma.emergencyAlert.count({
+        where: {
+          ...dateFilter,
+          status: 'RESOLVED',
+        },
+      }),
+
+      prisma.emergencyCluster.count({
+        where: {
+          status: 'ACTIVE',
+          ...(startDate ? { detectedAt: { gte: startDate } } : {}),
+        },
+      }),
+
+      prisma.incidentRecord.count({ where: dateFilter }),
+
+      prisma.incidentRecord.groupBy({
+        by: ['category'],
+        where: dateFilter,
+        _count: { _all: true },
+        orderBy: { _count: { category: 'desc' } },
+      }),
+
+      prisma.geminiUsage.count({ where: dateFilter }),
+
+      prisma.geminiUsage.aggregate({
+        where: dateFilter,
+        _sum: {
+          inputTokens: true,
+          outputTokens: true,
+        },
+      }),
+    ]);
 
     res.json({
       success: true,
-      data: { userGrowth, alertTrend },
+      data: {
+        timeframe,
+        userGrowth: {
+          total: totalUsers,
+          active: activeUsers,
+          suspended: suspendedUsers,
+        },
+        emergencies: {
+          total: totalEmergencies,
+          resolved: resolvedEmergencies,
+          hotspotsDetected,
+        },
+        incidents: {
+          total: totalIncidents,
+          categories: incidentCategories.map((item) => ({
+            category: item.category,
+            count: item._count._all,
+          })),
+        },
+        gemini: {
+          totalRequests: totalGeminiRequests,
+          totalTokens:
+            (geminiTokens._sum.inputTokens ?? 0) +
+            (geminiTokens._sum.outputTokens ?? 0),
+        },
+      },
     });
   } catch (err) {
     next(err);
   }
 };
+
 
 // GET /api/admin/settings
 export const getWebsiteSettings = async (

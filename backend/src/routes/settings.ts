@@ -1,32 +1,29 @@
-import { Router } from 'express';
-import { adminAuthMiddleware } from '../middleware/adminAuth';
-import { logoUpload } from '../middleware/upload';
+import { Router, Request, Response } from 'express';
+import { prisma } from '../lib/prisma';
 
 const router = Router();
 
-// GET /api/settings — Get website settings (public)
-router.get('/', async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
+// GET /api/settings — Public brand settings
+router.get('/', async (_req: Request, res: Response) => {
+  try {
+    const settings = await prisma.websiteSettings.findFirst({
+      orderBy: { updatedAt: 'desc' },
+    });
 
-// PUT /api/settings — Update website settings (admin only)
-router.put('/', adminAuthMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
-
-// POST /api/settings/logo — Upload logo (admin only)
-router.post('/logo', adminAuthMiddleware, logoUpload.single('logo'), async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
-
-// GET /api/settings/admin-config — Get all admin configs (admin only)
-router.get('/admin-config', adminAuthMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
-});
-
-// PUT /api/settings/admin-config — Upsert admin config key-value (admin only)
-router.put('/admin-config', adminAuthMiddleware, async (_req, res) => {
-  res.status(501).json({ success: false, error: 'Not implemented yet' });
+    res.json({
+      success: true,
+      data: settings || {
+        name: 'SafeSpace 2026',
+        tagline: 'Your Safety. Your Privacy. Your Freedom.',
+        logoPath: null,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message || 'Failed to retrieve website settings',
+    });
+  }
 });
 
 export default router;

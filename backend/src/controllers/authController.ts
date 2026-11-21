@@ -8,12 +8,12 @@ import { AuthRequest } from '../middleware/auth';
 
 const signAccessToken = (userId: string, email: string): string =>
   jwt.sign({ userId, email }, config.jwt.secret, {
-    expiresIn: config.jwt.expiresIn as string,
+    expiresIn: config.jwt.expiresIn as any,
   });
 
 const signRefreshToken = (userId: string, email: string): string =>
   jwt.sign({ userId, email }, config.jwt.refreshSecret, {
-    expiresIn: config.jwt.refreshExpiresIn as string,
+    expiresIn: config.jwt.refreshExpiresIn as any,
   });
 
 // POST /api/auth/register

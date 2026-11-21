@@ -1,12 +1,9 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
-
 export const metadata: Metadata = {
-  title: 'SafeSpace 2026 — Admin',
-  description: 'Admin panel for SafeSpace 2026 personal safety platform',
+  title: 'SafeSpace 2026 — Admin Portal',
+  description: 'Super Administrator Console for SafeSpace 2026 personal safety platform',
 };
 
 export default function RootLayout({
@@ -15,7 +12,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en">
       <body className="bg-bg text-text-primary font-sans antialiased min-h-screen">
         {children}
       </body>

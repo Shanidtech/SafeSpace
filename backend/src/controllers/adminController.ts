@@ -9,7 +9,7 @@ const ADMIN_ID = 'admin'; // Singleton admin identity
 
 const signAdminToken = (adminId: string): string =>
   jwt.sign({ adminId }, config.adminJwt.secret, {
-    expiresIn: config.adminJwt.expiresIn as string,
+    expiresIn: config.adminJwt.expiresIn as any,
   });
 
 // POST /api/admin/setup
@@ -287,7 +287,7 @@ export const getUserById = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
 
     const user = await prisma.user.findUnique({
       where: { id },
@@ -332,7 +332,7 @@ export const updateUserStatus = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const { status } = req.body;
 
     if (!['ACTIVE', 'INACTIVE', 'SUSPENDED'].includes(status)) {

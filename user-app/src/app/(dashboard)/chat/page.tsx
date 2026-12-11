@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
-import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { detectEmergencyIntent, detectEmergencyStopIntent } from '@/lib/emergencyDetection';
+import { useEmergencyActivation } from '@/components/safety/EmergencyActivationProvider';
 
 interface ChatMessage {
   id: string;
@@ -37,6 +38,8 @@ export default function GeminiChatPage() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingSafetyCheck, setPendingSafetyCheck] = useState<string | null>(null);
+  const { beginEmergencyCountdown, requestResolution } = useEmergencyActivation();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -57,8 +60,23 @@ export default function GeminiChatPage() {
     }
   }, [initialQuery]);
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (textToSend: string, skipSafetyCheck = false) => {
     if (!textToSend.trim() || isLoading) return;
+
+    if (!skipSafetyCheck) {
+      if (detectEmergencyStopIntent(textToSend).isStop) {
+        requestResolution(textToSend.trim());
+        return;
+      }
+      const detection = detectEmergencyIntent(textToSend);
+      if (detection.level === 'critical') {
+        beginEmergencyCountdown('typed-message', textToSend.trim());
+      }
+      if (detection.level === 'confirm') {
+        setPendingSafetyCheck(textToSend.trim());
+        return;
+      }
+    }
 
     const userMsg: ChatMessage = {
       id: Date.now().toString(),
@@ -199,6 +217,21 @@ export default function GeminiChatPage() {
           </button>
         ))}
       </div>
+
+      {pendingSafetyCheck && (
+        <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-xs text-text-secondary">
+          <p className="font-semibold text-white">This may be a live safety concern. Do you need an emergency alert?</p>
+          <p className="mt-1">Choosing “Yes” starts a five-second countdown. Choosing “Continue chat” sends your message to SafeSpace AI instead.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="danger" onClick={() => { beginEmergencyCountdown('typed-message', pendingSafetyCheck); setPendingSafetyCheck(null); }}>
+              Yes, start countdown
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => { const message = pendingSafetyCheck; setPendingSafetyCheck(null); void sendMessage(message, true); }}>
+              Continue chat
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Chat Input Bar */}
       <form onSubmit={handleFormSubmit} className="flex gap-2 shrink-0">

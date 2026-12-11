@@ -8,6 +8,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
+import { RecordingPanel } from '@/components/safety/RecordingPanel';
+import { PhotoCaptureModal } from '@/components/safety/PhotoCaptureModal';
+import { getUserData } from '@/lib/auth';
+import { listLocalEvidence, updateLocalEvidenceStatus, type LocalEvidenceRecord } from '@/lib/evidenceStore';
 
 interface EvidenceItem {
   id: string;
@@ -60,6 +64,8 @@ export default function IncidentsPage() {
   // Evidence upload
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [localEvidence, setLocalEvidence] = useState<LocalEvidenceRecord[]>([]);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchIncidents = async () => {
@@ -82,6 +88,32 @@ export default function IncidentsPage() {
   useEffect(() => {
     fetchIncidents();
   }, []);
+
+  const refreshLocalEvidence = async (incidentId: string) => {
+    try {
+      const currentUserId = getUserData()?.id;
+      const items = await listLocalEvidence(incidentId);
+      setLocalEvidence(
+        items.filter((item) => {
+          if (item.status === 'deleted') return false;
+          const ownerId = item.metadata?.userId;
+          if (ownerId && currentUserId && ownerId !== currentUserId) return false;
+          if (!ownerId && currentUserId) return false;
+          return true;
+        })
+      );
+    } catch {
+      setLocalEvidence([]);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedIncident) {
+      setLocalEvidence([]);
+      return;
+    }
+    void refreshLocalEvidence(selectedIncident.id);
+  }, [selectedIncident?.id]);
 
   const openCreateModal = () => {
     setTitle('');
@@ -329,7 +361,7 @@ export default function IncidentsPage() {
                     Attached Evidence ({selectedIncident.evidence?.length || 0})
                   </h3>
 
-                  <div>
+                  <div className="flex flex-wrap gap-2">
                     <input
                       type="file"
                       ref={fileInputRef}
@@ -337,6 +369,13 @@ export default function IncidentsPage() {
                       className="hidden"
                       accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt"
                     />
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setPhotoModalOpen(true)}
+                    >
+                      📸 Capture Photo
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -400,6 +439,34 @@ export default function IncidentsPage() {
           )}
         </div>
       </div>
+
+      {selectedIncident && (
+        <div className="space-y-4">
+          <RecordingPanel incidentId={selectedIncident.id} />
+          <Card title="On-device evidence">
+            <div className="space-y-3">
+              <p className="text-xs leading-relaxed text-text-secondary">
+                These recordings stay in this browser&apos;s IndexedDB. They are not uploaded to SafeSpace. Confirm them only after review, and export a backup before clearing browser data.
+              </p>
+              {localEvidence.length === 0 ? (
+                <p className="text-xs text-text-muted">No pending device evidence for this incident.</p>
+              ) : localEvidence.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-elevated p-3">
+                  <div>
+                    <p className="text-xs font-semibold text-white">{item.name}</p>
+                    <p className="text-[11px] text-text-muted">{item.kind} · {Math.round(item.size / 1024)} KB · {item.status}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    {item.blob && <a className="rounded-lg border border-border px-3 py-2 text-[11px] text-primary-light hover:-translate-y-0.5" download={item.name} href={URL.createObjectURL(item.blob)}>Download</a>}
+                    {item.status === 'pending' && <Button size="sm" variant="success" onClick={() => void updateLocalEvidenceStatus(item.id, 'confirmed').then(() => listLocalEvidence(selectedIncident.id).then((items) => setLocalEvidence(items.filter((entry) => entry.status !== 'deleted'))))}>Confirm</Button>}
+                    <Button size="sm" variant="outline" onClick={() => void updateLocalEvidenceStatus(item.id, 'deleted').then(() => listLocalEvidence(selectedIncident.id).then((items) => setLocalEvidence(items.filter((entry) => entry.status !== 'deleted'))))}>Delete</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
 
       {/* CREATE INCIDENT MODAL */}
       <Modal
@@ -518,6 +585,15 @@ export default function IncidentsPage() {
           </div>
         </div>
       </Modal>
+
+      {selectedIncident && (
+        <PhotoCaptureModal
+          isOpen={photoModalOpen}
+          onClose={() => setPhotoModalOpen(false)}
+          incidentId={selectedIncident.id}
+          onSaved={() => void refreshLocalEvidence(selectedIncident.id)}
+        />
+      )}
     </div>
   );
 }

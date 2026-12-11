@@ -32,7 +32,7 @@ SafeSpace 2026 is an AI-powered personal safety platform. Users can trigger emer
               ┌─────────────┼─────────────┐
               ▼             ▼             ▼
 ┌─────────────────┐ ┌─────────────┐ ┌──────────────┐
-│   PostgreSQL    │ │  File Store │ │  External    │
+│     MySQL       │ │  File Store │ │  External    │
 │   (Prisma ORM)  │ │  /uploads   │ │  Services    │
 │                 │ │  (Multer)   │ │              │
 │  - Users        │ └─────────────┘ │ Gemini API   │
@@ -85,7 +85,7 @@ safespace app new/
 
 ### Admin Auth
 - Separate `/api/admin/login` endpoint
-- AdminSession stored in PostgreSQL (invalidatable)
+- AdminSession stored in MySQL through Prisma (invalidatable)
 - Different JWT secret for admin tokens
 - `adminAuth` middleware checks DB session validity
 

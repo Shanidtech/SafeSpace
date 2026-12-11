@@ -1,0 +1,9 @@
+flowchart TB
+WEB[HTTPS browser] --> USER[User Next.js deployment]
+WEB --> ADMIN[Admin Next.js deployment]
+USER --> API[Express API service]
+ADMIN --> API
+API --> DB[(Managed DB compatible with Prisma)]
+API --> OBJ[(Private object storage - future hardening)]
+API --> GEM[Gemini provider]
+API --> MSG[SMTP / Telegram providers]

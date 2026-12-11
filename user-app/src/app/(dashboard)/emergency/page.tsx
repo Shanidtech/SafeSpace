@@ -6,6 +6,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
+import { RecordingPanel } from '@/components/safety/RecordingPanel';
+import { makeEvidenceId, saveLocalEvidence } from '@/lib/evidenceStore';
 import { Modal } from '@/components/ui/Modal';
 
 interface ContactDelivery {
@@ -58,6 +60,42 @@ export default function EmergencyPage() {
       );
     }
   }, []);
+
+  useEffect(() => {
+    if (!activeAlert || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    try {
+      const stored = window.localStorage.getItem('safespace-evidence-preferences');
+      const preferences = stored ? JSON.parse(stored) as { gpsHistory?: boolean } : null;
+      if (preferences?.gpsHistory === false) return;
+    } catch {
+      // Keep the safety-critical location fallback enabled when preferences cannot be read.
+    }
+
+    let lastSavedAt = 0;
+    const watchId = navigator.geolocation.watchPosition((position) => {
+      if (Date.now() - lastSavedAt < 10000) return;
+      lastSavedAt = Date.now();
+      const payload = JSON.stringify({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        recordedAt: new Date().toISOString(),
+      });
+      void saveLocalEvidence({
+        id: makeEvidenceId(),
+        incidentId: activeAlert.id,
+        kind: 'gps',
+        status: 'pending',
+        name: `gps-${new Date().toISOString()}.json`,
+        mimeType: 'application/json',
+        size: payload.length,
+        createdAt: new Date().toISOString(),
+        text: payload,
+      });
+    }, () => undefined, { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 });
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [activeAlert?.id]);
 
   // Fetch active alert & history
   const loadData = useCallback(async () => {
@@ -293,6 +331,8 @@ export default function EmergencyPage() {
           </div>
         </Card>
       )}
+
+      {activeAlert && <RecordingPanel incidentId={activeAlert.id} emergency autoStart />}
 
       {/* SOS TRIGGER SECTION (When No Active Alert) */}
       {!activeAlert && countdown === null && (

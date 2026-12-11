@@ -6,7 +6,11 @@ import {
   analyzeSuspiciousMessage as runMessageAnalysis,
   analyzeSuspiciousLink as runLinkAnalysis,
 } from '../services/geminiService';
-import { startLiveSession, endLiveSession } from '../services/geminiLiveService';
+import {
+  startLiveSession,
+  endLiveSession,
+  createLiveToken,
+} from '../services/geminiLiveService';
 
 // POST /api/gemini/chat — Multiturn safety conversation
 export const chatWithGemini = async (
@@ -162,6 +166,31 @@ export const startVoiceSession = async (
     });
   } catch (err) {
     next(err);
+  }
+};
+
+export const createLiveVoiceToken = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.userId) {
+      res.status(401).json({
+        success: false,
+        error: 'Unauthorized',
+      });
+      return;
+    }
+
+    const tokenData = await createLiveToken();
+
+    res.status(200).json({
+      success: true,
+      data: tokenData,
+    });
+  } catch (error) {
+    next(error);
   }
 };
 

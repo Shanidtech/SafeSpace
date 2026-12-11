@@ -1,0 +1,9 @@
+flowchart TD
+P[Press SOS] --> C{5 second countdown}
+C -->|Cancel| X[No alert dispatch]
+C -->|Timeout| A[Create EmergencyAlert]
+A --> N[Email/Telegram dispatch]
+A --> L[Location breadcrumbs while browser permits]
+L --> R{User safe?}
+R -->|Resolve| S[RESOLVED]
+R -->|False alarm| F[CANCELLED]

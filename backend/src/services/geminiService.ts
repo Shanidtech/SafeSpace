@@ -1,8 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
+import Groq from 'groq-sdk';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
+const GROQ_MODEL = 'openai/gpt-oss-20b';
+
+const MAX_GEMINI_RETRIES = 3;
+const INITIAL_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 8000;
+
 
 // Check if a valid API key is present
 const hasValidApiKey = (): boolean => {
@@ -15,19 +22,160 @@ const getGenAIClient = (): GoogleGenAI | null => {
   return new GoogleGenAI({ apiKey: config.gemini.apiKey });
 };
 
-const SAFESPACE_SYSTEM_INSTRUCTION = `
-You are SafeSpace 2026 AI — a supportive, compassionate personal safety assistant specialized in helping people dealing with stalking, harassment, cyberstalking, domestic danger, and digital privacy threats.
+const getGroqClient = (): Groq | null => {
+  const key = config.groq.apiKey;
 
-CRITICAL SAFETY PROTOCOLS:
-1. If the user is in immediate physical danger, instruct them firmly and calmly to call their local emergency services (e.g., 911, 999, 112) or activate SafeSpace One-Tap Emergency SOS immediately.
-2. NEVER claim legal certainty that someone is committing a crime or "is definitely stalking" based on unverified evidence. Use objective, balanced phrases like "This shows potential indicators of..." or "This behavior may represent unwanted contact."
-3. Provide practical, step-by-step personal safety advice: preserving original digital evidence without altering timestamps, securing two-factor authentication, checking account login history, adjusting privacy settings, and creating documented timelines.
-4. Maintain a calm, validating, non-judgmental tone.
+  if (!key || key.trim().length < 10) {
+    return null;
+  }
+
+  return new Groq({ apiKey: key });
+};
+
+const sleep = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRetryableGeminiError = (err: any): boolean => {
+  const status = Number(err?.status ?? err?.code);
+
+  return (
+    status === 429 ||
+    status === 503 ||
+    status === 504 ||
+    err?.message?.includes('RESOURCE_EXHAUSTED') ||
+    err?.message?.includes('UNAVAILABLE')
+  );
+};
+
+async function generateWithRetry(
+  ai: GoogleGenAI,
+  request: Parameters<typeof ai.models.generateContent>[0]
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await ai.models.generateContent(request);
+    } catch (err: any) {
+      // TEMPORARY DEBUG LOG
+      console.error('[Gemini Retry Debug]', {
+        attempt,
+        status: err?.status,
+        code: err?.code,
+        message: err?.message,
+      });
+      const status = Number(err?.status ?? err?.code);
+
+      const isUnavailable =
+        status === 503 ||
+        status === 504 ||
+        err?.message?.includes('UNAVAILABLE');
+
+      // Immediately switch to Groq for Gemini capacity errors
+      if (isUnavailable) {
+        console.warn(
+          '[Gemini] Service unavailable. Switching to backup provider.'
+        );
+        throw err;
+      }
+
+      if (!isRetryableGeminiError(err) || attempt >= MAX_GEMINI_RETRIES) {
+        throw err;
+      }
+
+      const delay = Math.min(
+        INITIAL_RETRY_DELAY_MS * 2 ** attempt,
+        MAX_RETRY_DELAY_MS
+      );
+
+      console.warn(
+        `[Gemini] Temporary error. Retry ${attempt + 1}/${MAX_GEMINI_RETRIES} in ${delay}ms`
+      );
+
+      await sleep(delay);
+    }
+  }
+}
+
+async function generateWithGroq(
+  message: string,
+  history: Array<{ role: 'user' | 'model'; parts: string }> = []
+): Promise<string> {
+  const groq = getGroqClient();
+
+  if (!groq) {
+    throw new Error('Groq backup API key is not configured.');
+  }
+
+  const messages = [
+    {
+      role: 'system' as const,
+      content: SAFESPACE_SYSTEM_INSTRUCTION,
+    },
+    ...history.map((item) => ({
+      role: item.role === 'model' ? 'assistant' as const : 'user' as const,
+      content: item.parts,
+    })),
+    {
+      role: 'user' as const,
+      content: message,
+    },
+  ];
+
+  const response = await groq.chat.completions.create({
+    model: GROQ_MODEL,
+    messages,
+    temperature: 0.4,
+  });
+
+  const output = response.choices[0]?.message?.content;
+
+  if (!output) {
+    throw new Error('Groq returned an empty response.');
+  }
+
+  return output;
+}
+
+const SAFESPACE_SYSTEM_INSTRUCTION = `
+
+You are SafeSpace 2026 AI, a friendly, intelligent, compassionate personal safety assistant.
+
+YOUR CONVERSATION STYLE:
+1. Talk naturally, like a helpful human assistant.
+2. Keep greetings and simple questions short and friendly.
+3. Do not generate tables, headings, numbered lists, or long explanations unless they genuinely help answer the question or the user asks for details.
+4. For a simple greeting such as "Hello", respond briefly and invite the user to share what they need.
+5. Understand the user's actual question before giving advice. Do not repeat your full list of capabilities in every response.
+6. Give detailed, structured, step-by-step guidance only when the situation requires it.
+7. Ask one relevant follow-up question when important information is missing.
+8. Avoid repetitive introductions, unnecessary disclaimers, and robotic language.
+9. Use clear, simple language and adapt the length of your answer to the user's question.
+
+YOUR ROLE:
+Help users dealing with stalking, harassment, cyberstalking, domestic danger, online threats, digital privacy and personal safety.
+
+CRITICAL SAFETY RULES:
+1. If the user is in immediate physical danger, calmly advise them to move to a safer place if possible, contact local emergency services (112 in India), or activate SafeSpace SOS.
+2. Never claim someone is definitely stalking or committing a crime based on unverified information.
+3. Encourage preserving original evidence, timestamps and message details.
+4. Recommend strong passwords, two-factor authentication, account login reviews and privacy protection when relevant.
+5. Never encourage confrontation with a potentially dangerous person.
+6. Be supportive, respectful, non-judgmental and privacy-conscious.
+
+RESPONSE LENGTH:
+- Greetings: 1–3 sentences.
+- Simple questions: a concise direct answer.
+- Safety questions: practical guidance with enough detail.
+- Detailed requests: organized explanations and checklists.
+- Never overwhelm users with unnecessary information.
+
+Always respond to the user's actual message rather than presenting a generic SafeSpace feature introduction.
+
 `.trim();
 
 /**
  * Multi-turn or single-turn safety chat with context retention
  */
+
 export async function runSafetyChat(
   userId: string,
   message: string,
@@ -37,14 +185,38 @@ export async function runSafetyChat(
   usage?: { inputTokens: number; outputTokens: number };
 }> {
   const ai = getGenAIClient();
+
+  // Try Groq directly if Gemini is not configured
   if (!ai) {
-    return {
-      text: "SafeSpace AI is awaiting API key configuration. Please ensure GEMINI_API_KEY is configured in your deployment environment to enable AI conversational assistance.",
-    };
+    console.warn('[SafeSpace AI] Gemini unavailable. Trying Groq.');
+
+    try {
+      const groqText = await generateWithGroq(message, history);
+
+      await prisma.geminiUsage.create({
+        data: {
+          userId,
+          model: GROQ_MODEL,
+          inputTokens: 0,
+          outputTokens: 0,
+          feature: 'SAFETY_CHAT',
+        },
+      });
+
+      return {
+        text: groqText,
+        usage: { inputTokens: 0, outputTokens: 0 },
+      };
+    } catch (groqError) {
+      console.error('[Groq Backup Error]', groqError);
+
+      return {
+        text: 'SafeSpace AI is temporarily unavailable. If you are in immediate danger, contact your local emergency services or activate SOS. Please try again shortly.',
+      };
+    }
   }
 
   try {
-    // Format conversation contents
     const contents = [
       ...history.map((h) => ({
         role: h.role === 'model' ? 'model' : 'user',
@@ -56,7 +228,8 @@ export async function runSafetyChat(
       },
     ];
 
-    const response = await ai.models.generateContent({
+    // Primary AI: Gemini
+    const response = await generateWithRetry(ai, {
       model: DEFAULT_MODEL,
       contents,
       config: {
@@ -65,11 +238,16 @@ export async function runSafetyChat(
       },
     });
 
-    const outputText = response.text || 'I am here to support your safety. Could you share more details?';
-    const inputTokens = response.usageMetadata?.promptTokenCount ?? 120;
-    const outputTokens = response.usageMetadata?.candidatesTokenCount ?? 150;
+    const outputText =
+      response.text ||
+      'I am here to support your safety. Could you share more details?';
 
-    // Track usage in database
+    const inputTokens =
+      response.usageMetadata?.promptTokenCount ?? 120;
+
+    const outputTokens =
+      response.usageMetadata?.candidatesTokenCount ?? 150;
+
     await prisma.geminiUsage.create({
       data: {
         userId,
@@ -84,12 +262,39 @@ export async function runSafetyChat(
       text: outputText,
       usage: { inputTokens, outputTokens },
     };
-  } catch (err: any) {
-    console.error('[Gemini API Chat Error]', err);
-    if (err.status === 429 || err.message?.includes('RESOURCE_EXHAUSTED')) {
-      throw new Error('QUOTA_EXCEEDED: Gemini AI capacity is currently limited. Please retry in a few moments.');
+  } catch (geminiError) {
+    console.error(
+      '[Gemini API Chat Error] Gemini failed. Switching to Groq.',
+      geminiError
+    );
+
+    // Backup AI: Groq
+    try {
+      const groqText = await generateWithGroq(message, history);
+
+      await prisma.geminiUsage.create({
+        data: {
+          userId,
+          model: GROQ_MODEL,
+          inputTokens: 0,
+          outputTokens: 0,
+          feature: 'SAFETY_CHAT',
+        },
+      });
+
+      console.log('[SafeSpace AI] Groq backup responded successfully.');
+
+      return {
+        text: groqText,
+        usage: { inputTokens: 0, outputTokens: 0 },
+      };
+    } catch (groqError) {
+      console.error('[Groq Backup Error]', groqError);
+
+      return {
+        text: 'Both AI services are temporarily unavailable. If you are in immediate danger, contact local emergency services or activate SafeSpace SOS. Please try again shortly.',
+      };
     }
-    throw new Error(err.message || 'Gemini AI communication failure');
   }
 }
 

@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant UI as Next.js UI
+  participant AX as Axios client
+  participant API as Express route
+  participant DB as Prisma
+  UI->>AX: authenticated action
+  AX->>API: REST request with bearer token
+  API->>DB: owner-scoped query
+  DB-->>API: result
+  API-->>AX: JSON success/error
+  AX-->>UI: render state

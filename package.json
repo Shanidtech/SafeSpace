@@ -2,12 +2,23 @@
   "name": "safespace-2026",
   "version": "1.0.0",
   "private": true,
+  "workspaces": ["backend", "admin", "user-app"],
   "scripts": {
+    "install:all": "npm install",
     "dev:backend": "npm --prefix backend run dev",
     "dev:admin": "npm --prefix admin run dev",
     "dev:user": "npm --prefix user-app run dev",
     "build:admin": "npm --prefix admin run build",
     "build:backend": "npm --prefix backend run build",
-    "build:user": "npm --prefix user-app run build"
+    "build:user": "npm --prefix user-app run build",
+    "typecheck:backend": "npm --prefix backend run typecheck",
+    "typecheck:user": "npm --prefix user-app run typecheck",
+    "typecheck:admin": "npm --prefix admin run typecheck",
+    "typecheck": "npm run typecheck:backend && npm run typecheck:user && npm run typecheck:admin",
+    "lint:user": "npm --prefix user-app run lint",
+    "lint:admin": "npm --prefix admin run lint",
+    "lint": "npm run lint:user && npm run lint:admin",
+    "db:validate": "npm --prefix backend run db:validate",
+    "test:e2e": "npm --prefix backend run test:e2e"
   }
 }

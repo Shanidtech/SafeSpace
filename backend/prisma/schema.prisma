@@ -47,23 +47,42 @@ enum LiveSessionStatus {
   ERROR
 }
 
+enum JourneyStatus {
+  CREATED
+  ACTIVE
+  WARNING
+  OVERDUE
+  ESCALATED
+  ARRIVED
+  CANCELLED
+}
+
+enum JourneyNotificationStatus {
+  PENDING
+  SUBMITTED
+  ACCEPTED
+  DELIVERED
+  FAILED
+}
+
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  passwordHash  String
-  name          String
-  phone         String?
-  status        UserStatus @default(ACTIVE)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  lastActiveAt  DateTime?
-  
-  trustedContacts   TrustedContact[]
-  emergencyAlerts   EmergencyAlert[]
-  incidentRecords   IncidentRecord[]
-  notifications     Notification[]
-  geminiUsage       GeminiUsage[]
-  liveSessions      GeminiLiveSession[]
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  phone        String?
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  lastActiveAt DateTime?
+
+  trustedContacts TrustedContact[]
+  emergencyAlerts EmergencyAlert[]
+  incidentRecords IncidentRecord[]
+  notifications   Notification[]
+  geminiUsage     GeminiUsage[]
+  liveSessions    GeminiLiveSession[]
+  journeys        Journey[]
 }
 
 model AdminConfig {
@@ -90,8 +109,60 @@ model TrustedContact {
   verifiedAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
-  
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  journeys Journey[]
+}
+
+model Journey {
+  id                    String        @id @default(cuid())
+  userId                String
+  trustedContactId      String
+  originName            String?
+  originLatitude        Float?
+  originLongitude       Float?
+  destinationName       String
+  destinationLatitude   Float?
+  destinationLongitude  Float?
+  expectedArrivalAt     DateTime
+  status                JourneyStatus @default(CREATED)
+  lastKnownLatitude     Float?
+  lastKnownLongitude    Float?
+  lastLocationUpdatedAt DateTime?
+  arrivalConfirmedAt    DateTime?
+  overdueAt             DateTime?
+  completedAt           DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trustedContact TrustedContact        @relation(fields: [trustedContactId], references: [id])
+  notifications  JourneyNotification[]
+
+  @@index([userId, status])
+  @@index([status, expectedArrivalAt])
+  @@index([trustedContactId])
+}
+
+model JourneyNotification {
+  id             String                    @id @default(cuid())
+  journeyId      String
+  kind           String
+  idempotencyKey String                    @unique
+  status         JourneyNotificationStatus @default(PENDING)
+  channel        String                    @default("SMS")
+  message        String                    @db.Text
+  attemptedAt    DateTime?
+  acceptedAt     DateTime?
+  deliveredAt    DateTime?
+  error          String?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@index([journeyId, kind])
+  @@index([status, createdAt])
 }
 
 model EmergencyAlert {
@@ -104,7 +175,7 @@ model EmergencyAlert {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   resolvedAt   DateTime?
-  
+
   user      User                    @relation(fields: [userId], references: [id])
   locations EmergencyLocation[]
   clusters  EmergencyClusterAlert[]
@@ -116,7 +187,7 @@ model EmergencyLocation {
   latitude   Float
   longitude  Float
   recordedAt DateTime @default(now())
-  
+
   alert EmergencyAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
@@ -130,7 +201,7 @@ model EmergencyCluster {
   status       ClusterStatus @default(ACTIVE)
   detectedAt   DateTime      @default(now())
   resolvedAt   DateTime?
-  
+
   alerts EmergencyClusterAlert[]
 }
 
@@ -138,10 +209,10 @@ model EmergencyClusterAlert {
   id        String @id @default(cuid())
   clusterId String
   alertId   String
-  
+
   cluster EmergencyCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
   alert   EmergencyAlert   @relation(fields: [alertId], references: [id], onDelete: Cascade)
-  
+
   @@unique([clusterId, alertId])
 }
 
@@ -154,8 +225,8 @@ model IncidentRecord {
   incidentDate DateTime
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-  
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   evidence IncidentEvidence[]
 }
 
@@ -167,7 +238,7 @@ model IncidentEvidence {
   filePath   String
   fileSize   Int
   uploadedAt DateTime @default(now())
-  
+
   incident IncidentRecord @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 }
 
@@ -176,10 +247,10 @@ model Notification {
   userId    String
   type      String
   title     String
-  message   String
+  message   String   @db.Text
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
-  
+
   user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   deliveries NotificationDelivery[]
 }
@@ -192,7 +263,7 @@ model NotificationDelivery {
   sentAt         DateTime?
   deliveredAt    DateTime?
   error          String?
-  
+
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
 }
 
@@ -204,7 +275,7 @@ model GeminiUsage {
   outputTokens Int      @default(0)
   feature      String
   createdAt    DateTime @default(now())
-  
+
   user User? @relation(fields: [userId], references: [id])
 }
 
@@ -215,7 +286,7 @@ model GeminiLiveSession {
   endedAt         DateTime?
   durationSeconds Int?
   status          LiveSessionStatus @default(ACTIVE)
-  
+
   user User @relation(fields: [userId], references: [id])
 }
 

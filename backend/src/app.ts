@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import path from 'path';
 import { config } from './config';
 import { errorHandler } from './middleware/errorHandler';
 import { apiRateLimiter } from './middleware/rateLimiter';
@@ -15,6 +14,7 @@ import incidentsRoutes from './routes/incidents';
 import geminiRoutes from './routes/gemini';
 import notificationsRoutes from './routes/notifications';
 import settingsRoutes from './routes/settings';
+import journeysRoutes from './routes/journeys';
 
 const app = express();
 
@@ -33,9 +33,6 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
-
 // Rate limiting
 app.use('/api', apiRateLimiter);
 
@@ -53,6 +50,7 @@ app.use('/api/incidents', incidentsRoutes);
 app.use('/api/gemini', geminiRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/journeys', journeysRoutes);
 
 // 404
 app.use((_req, res) => {

@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant B as Browser
+  participant API as Auth API
+  participant DB as Database
+  B->>API: register/login
+  API->>DB: bcrypt verify/store user
+  DB-->>API: user/session
+  API-->>B: access and refresh tokens
+  B->>API: protected request
+  API->>API: JWT middleware + ownership
+  API-->>B: scoped response

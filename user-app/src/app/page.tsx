@@ -10,7 +10,7 @@ export default function UserHomePage() {
 
   useEffect(() => {
     if (isUserAuthenticated()) {
-      router.replace('/dashboard');
+      router.replace('/live');
     } else {
       router.replace('/login');
     }

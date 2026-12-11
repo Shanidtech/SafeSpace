@@ -1,6 +1,11 @@
 node_modules/
 .env
+.env.*
+!.env.example
 .next/
+.next-build/
+.next-build-verify/
+.next-build-*/
 dist/
 uploads/
 *.log
@@ -10,3 +15,12 @@ Thumbs.db
 .cache/
 .turbo/
 *.tsbuildinfo
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Temporary local review files
+telegram-contacts-page.txt
+user-app-search.txt

@@ -6,7 +6,7 @@
 |------|---------|
 | Node.js | >= 20 (tested on v26.13.1) |
 | npm | >= 10 (tested on 11.20.0) |
-| PostgreSQL | >= 14 |
+| MySQL | >= 8.0 |
 | Git | >= 2.40 |
 
 ## First-Time Setup
@@ -24,7 +24,7 @@ cd "safespace app new"
 npm install
 ```
 
-> This runs `npm install` in `backend/`, `admin/`, and `user-app/` via workspaces.
+> The root manifest declares `backend`, `admin`, and `user-app` as npm workspaces.
 
 ### 3. Set up environment variables
 
@@ -33,15 +33,15 @@ cp .env.example backend/.env
 # Edit backend/.env with your real values
 ```
 
-### 4. Set up PostgreSQL
+### 4. Set up MySQL
 
 ```bash
-# Create a database
-createdb safespace_db
+# Create a MySQL database and user, then set DATABASE_URL in backend/.env.
+# The Prisma schema expects a MySQL database named safespace.
 
 # Run migrations
 cd backend
-npx prisma migrate dev --name init
+npx prisma migrate dev
 npx prisma generate
 ```
 
@@ -83,4 +83,4 @@ npm run start      # Serve production build
 
 ## Env Variables
 
-See `ENVIRONMENT_VARIABLES.md` for the full list and descriptions.
+See [ENVIRONMENT_VARIABLES.md](../configuration/ENVIRONMENT_VARIABLES.md) for the full list and descriptions.

@@ -1,5 +1,11 @@
 # SafeSpace 2026 — Next Steps
 
+## Immediate verified next step — 2026-11-23
+
+1. Resolve the local Windows lock/permission issue affecting generated `user-app/.next/types/app/(dashboard)` and rerun `npm run build` in `user-app`.
+2. Manually test login → `/live`, responsive sidebar/mobile drawer, Gemini Live microphone permissions, and the existing SOS countdown/cancel/resolve flow.
+3. Request explicit backend approval before adding conversation settings/history, recording consent/evidence linkage, safe-place map data, heatmap aggregates, or persisted incident AI summaries.
+
 ## Completed Milestones
 - [x] Phase 1: Project scaffold, Git, checkpoint docs, monorepo setup (`4eb6522`)
 - [x] Phase 2: Database schema (15 models), Prisma Client generation, backend foundation

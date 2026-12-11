@@ -2,7 +2,11 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { recalculateEmergencyClusters } from '../services/clusterService';
-import { dispatchEmergencyAlert } from '../services/notificationService';
+import {
+  dispatchEmergencyAlert,
+  dispatchEmergencyStatusUpdate,
+} from '../services/notificationService';
+
 import { io } from '../server';
 
 // POST /api/emergency/alert — Trigger one-tap SOS
@@ -194,13 +198,35 @@ export const resolveAlert = async (
       return;
     }
 
-    const resolved = await prisma.emergencyAlert.update({
-      where: { id: alertId },
+    const result = await prisma.emergencyAlert.updateMany({
+      where: {
+        id: alertId,
+        userId,
+        status: {
+          in: ['CREATED', 'SENDING', 'DELIVERED', 'ACKNOWLEDGED'],
+        },
+      },
       data: {
         status: 'RESOLVED',
         resolvedAt: new Date(),
       },
     });
+
+    if (result.count === 0) {
+      res.status(409).json({
+        success: false,
+        error: 'Alert is already inactive or resolved.',
+      });
+      return;
+    }
+
+    const resolved = await prisma.emergencyAlert.findUniqueOrThrow({
+      where: { id: alertId },
+    });
+
+    // Notify trusted contacts
+    dispatchEmergencyStatusUpdate(userId, alertId, 'RESOLVED')
+      .catch((err) => console.error('[Resolved Notification Error]', err));
 
     // Broadcast resolution
     try {
@@ -248,13 +274,35 @@ export const cancelAlert = async (
       return;
     }
 
-    const cancelled = await prisma.emergencyAlert.update({
-      where: { id: alertId },
+    const result = await prisma.emergencyAlert.updateMany({
+      where: {
+        id: alertId,
+        userId,
+        status: {
+          in: ['CREATED', 'SENDING', 'DELIVERED', 'ACKNOWLEDGED'],
+        },
+      },
       data: {
         status: 'CANCELLED',
         resolvedAt: new Date(),
       },
     });
+
+    if (result.count === 0) {
+      res.status(409).json({
+        success: false,
+        error: 'Alert is already inactive or cancelled.',
+      });
+      return;
+    }
+
+    const cancelled = await prisma.emergencyAlert.findUniqueOrThrow({
+      where: { id: alertId },
+    });
+
+    // Notify trusted contacts
+    dispatchEmergencyStatusUpdate(userId, alertId, 'CANCELLED')
+      .catch((err) => console.error('[Cancellation Notification Error]', err));
 
     // Recalculate clusters
     recalculateEmergencyClusters().catch(() => {});

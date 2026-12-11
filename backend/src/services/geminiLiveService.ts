@@ -1,5 +1,59 @@
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
+import { GoogleGenAI, Modality } from '@google/genai';
+
+
+
+const LIVE_MODEL = 'gemini-3.8-live';
+
+const liveAi = new GoogleGenAI({
+  apiKey: config.gemini.apiKey,
+  httpOptions: {
+    apiVersion: 'v1alpha',
+  },
+});
+
+export async function createLiveToken(): Promise<{
+  token: string;
+  model: string;
+  expiresAt: string;
+}> {
+  const now = Date.now();
+  const expiresAt = new Date(now + 30 * 60 * 1000).toISOString();
+  const newSessionExpiresAt = new Date(now + 60 * 1000).toISOString();
+
+  const tokenResponse = await liveAi.authTokens.create({
+    config: {
+      httpOptions: {
+        apiVersion: 'v1alpha',
+      },
+      uses: 1,
+      expireTime: expiresAt,
+      newSessionExpireTime: newSessionExpiresAt,
+      liveConnectConstraints: {
+        model: LIVE_MODEL,
+        config: {
+          responseModalities: [Modality.AUDIO],
+        },
+      },
+    },
+  });
+
+  if (!tokenResponse.name) {
+    throw new Error('Gemini did not return a Live authentication token.');
+  }
+
+  return {
+    token: tokenResponse.name,
+    model: LIVE_MODEL,
+    expiresAt,
+  };
+}
+
+
+
+
+
 
 /**
  * Initiates and logs an authorized Gemini Live Voice session
@@ -20,7 +74,7 @@ export async function startLiveSession(userId: string): Promise<{
 
   return {
     sessionId: session.id,
-    model: 'gemini-3.8-flash',
+    model: LIVE_MODEL,
     voicePersona: 'Aoede',
     startedAt: session.startedAt.toISOString(),
   };

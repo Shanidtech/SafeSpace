@@ -1,0 +1,8 @@
+flowchart LR
+U[User Next.js app] --> API[Express API]
+A[Admin Next.js app] --> API
+API --> DB[(Prisma / MySQL)]
+API --> AI[Gemini and source fallback path]
+API --> E[SMTP / Telegram]
+API --> F[(Uploads)]
+API <--> S[Socket.IO rooms]

@@ -1,0 +1,12 @@
+flowchart TB
+I[Text or microphone input] --> R[Authenticated Gemini route]
+R --> C[Safety chat]
+R --> M[Message analyzer]
+R --> L[Link analyzer]
+R --> V[Live token/session]
+C --> G[Gemini service]
+M --> G
+L --> G
+V --> GL[Gemini Live service]
+G --> O[Advice and risk indicators]
+GL --> T[Session telemetry]

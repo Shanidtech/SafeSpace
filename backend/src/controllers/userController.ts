@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth';
+import { revokeTelegramLinksForContact } from '../services/telegramService';
 
 // GET /api/users/me
 export const getMyProfile = async (
@@ -144,6 +145,7 @@ export const changePassword = async (
 };
 
 // GET /api/users/trusted-contacts
+
 export const getTrustedContacts = async (
   req: AuthRequest,
   res: Response,
@@ -151,6 +153,7 @@ export const getTrustedContacts = async (
 ): Promise<void> => {
   try {
     const userId = req.userId;
+
     if (!userId) {
       res.status(401).json({ success: false, error: 'Unauthorized' });
       return;
@@ -159,15 +162,30 @@ export const getTrustedContacts = async (
     const contacts = await prisma.trustedContact.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        telegramChatId: true,
+        createdAt: true,
+      },
     });
 
-    res.json({ success: true, data: contacts });
+    const safeContacts = contacts.map(({ telegramChatId, ...contact }) => ({
+      ...contact,
+      telegramConnected: Boolean(telegramChatId),
+    }));
+
+    res.json({ success: true, data: safeContacts });
   } catch (err) {
     next(err);
   }
 };
 
+
 // POST /api/users/trusted-contacts
+
 export const addTrustedContact = async (
   req: AuthRequest,
   res: Response,
@@ -175,24 +193,50 @@ export const addTrustedContact = async (
 ): Promise<void> => {
   try {
     const userId = req.userId;
+
     if (!userId) {
       res.status(401).json({ success: false, error: 'Unauthorized' });
       return;
     }
 
-    const { name, email, phone, telegramChatId } = req.body;
+    const { name, email, phone } = req.body;
 
-    if (!name || (!email && !phone && !telegramChatId)) {
+    if (Object.prototype.hasOwnProperty.call(req.body, 'telegramChatId')) {
       res.status(400).json({
         success: false,
-        error: 'Name and at least one contact method (email, phone, or Telegram Chat ID) are required',
+        error: 'Telegram accounts must be connected through secure Telegram verification',
       });
       return;
     }
 
-    const contactCount = await prisma.trustedContact.count({ where: { userId } });
+    if (typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({
+        success: false,
+        error: 'Contact name is required',
+      });
+      return;
+    }
+
+    if (
+      (email != null && typeof email !== 'string') ||
+      (phone != null && typeof phone !== 'string')
+    ) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid email or phone number',
+      });
+      return;
+    }
+
+    const contactCount = await prisma.trustedContact.count({
+      where: { userId },
+    });
+
     if (contactCount >= 10) {
-      res.status(400).json({ success: false, error: 'Maximum limit of 10 trusted contacts reached' });
+      res.status(400).json({
+        success: false,
+        error: 'Maximum limit of 10 trusted contacts reached',
+      });
       return;
     }
 
@@ -200,19 +244,34 @@ export const addTrustedContact = async (
       data: {
         userId,
         name: name.trim(),
-        email: email ? email.trim().toLowerCase() : null,
-        phone: phone ? phone.trim() : null,
-        telegramChatId: telegramChatId ? telegramChatId.trim() : null,
+        email: email?.trim().toLowerCase() || null,
+        phone: phone?.trim() || null,
+        telegramChatId: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        createdAt: true,
       },
     });
 
-    res.status(201).json({ success: true, data: newContact });
+    res.status(201).json({
+      success: true,
+      data: {
+        ...newContact,
+        telegramConnected: false,
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
+
 // PUT /api/users/trusted-contacts/:id
+
 export const updateTrustedContact = async (
   req: AuthRequest,
   res: Response,
@@ -220,39 +279,83 @@ export const updateTrustedContact = async (
 ): Promise<void> => {
   try {
     const userId = req.userId;
-    const contactId = req.params.id as string;
+    const contactId = String(req.params.id);
 
     if (!userId) {
       res.status(401).json({ success: false, error: 'Unauthorized' });
       return;
     }
 
-    const existing = await prisma.trustedContact.findUnique({
-      where: { id: contactId },
-    });
-
-    if (!existing || existing.userId !== userId) {
-      res.status(404).json({ success: false, error: 'Trusted contact not found' });
+    if (Object.prototype.hasOwnProperty.call(req.body, 'telegramChatId')) {
+      res.status(400).json({
+        success: false,
+        error: 'Telegram accounts must be connected through secure Telegram verification',
+      });
       return;
     }
 
-    const { name, email, phone, telegramChatId } = req.body;
+    const existing = await prisma.trustedContact.findFirst({
+      where: { id: contactId, userId },
+    });
+
+    if (!existing) {
+      res.status(404).json({
+        success: false,
+        error: 'Trusted contact not found',
+      });
+      return;
+    }
+
+    const { name, email, phone } = req.body;
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      res.status(400).json({ success: false, error: 'Invalid contact name' });
+      return;
+    }
+
+    if (
+      (email !== undefined && email !== null && typeof email !== 'string') ||
+      (phone !== undefined && phone !== null && typeof phone !== 'string')
+    ) {
+      res.status(400).json({ success: false, error: 'Invalid email or phone number' });
+      return;
+    }
 
     const updated = await prisma.trustedContact.update({
       where: { id: contactId },
       data: {
-        name: name ? name.trim() : existing.name,
-        email: typeof email !== 'undefined' ? (email ? email.trim().toLowerCase() : null) : existing.email,
-        phone: typeof phone !== 'undefined' ? (phone ? phone.trim() : null) : existing.phone,
-        telegramChatId: typeof telegramChatId !== 'undefined' ? (telegramChatId ? telegramChatId.trim() : null) : existing.telegramChatId,
+        name: name !== undefined ? name.trim() : existing.name,
+        email: email !== undefined
+          ? (email?.trim().toLowerCase() || null)
+          : existing.email,
+        phone: phone !== undefined
+          ? (phone?.trim() || null)
+          : existing.phone,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+        telegramChatId: true,
       },
     });
 
-    res.json({ success: true, data: updated });
+    const { telegramChatId, ...safeContact } = updated;
+
+    res.json({
+      success: true,
+      data: {
+        ...safeContact,
+        telegramConnected: Boolean(telegramChatId),
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
+
 
 // DELETE /api/users/trusted-contacts/:id
 export const deleteTrustedContact = async (
@@ -278,8 +381,15 @@ export const deleteTrustedContact = async (
       return;
     }
 
-    await prisma.trustedContact.delete({
-      where: { id: contactId },
+    await prisma.$transaction(async (tx) => {
+      await tx.trustedContact.delete({
+        where: {
+          id: contactId,
+          userId,
+        },
+      });
+
+      await revokeTelegramLinksForContact(contactId, tx);
     });
 
     res.json({ success: true, data: { message: 'Contact deleted successfully' } });

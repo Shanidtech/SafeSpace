@@ -1,10 +1,27 @@
 # SafeSpace 2026 — Project Status
 
+## 2026-11-23 — Map, Evidence, Recording and Privacy integration
+
+- Added authenticated protection for legacy evidence files and removed public static upload serving.
+- Added IndexedDB device-only evidence storage and pending confirmation workflow.
+- Added emergency/manual `MediaRecorder` integration with visible status and camera selection fallback.
+- Added the user Map Viewer at `/map` and linked it from the existing sidebar.
+- Added local Evidence & Recording Preferences to Profile & Settings.
+- Backend TypeScript, user-app TypeScript, and Prisma validation pass.
+
+## 2026-11-23 — Frontend foundation update
+
+- User-app authenticated entry is now Gemini AI Live (`/live`), with `/dashboard` retained as Safety Overview.
+- A responsive, collapsible sidebar and mobile drawer preserve all existing user navigation destinations.
+- A global Emergency control routes to the existing Emergency Center; no parallel emergency workflow was created.
+- Backend, API, Prisma schema, migrations, authentication, and Gemini provider integrations were not modified.
+- User-app TypeScript check passes. A post-change Next production build is blocked by a local Windows `.next` filesystem `EPERM`; see `TESTING_STATUS.md`.
+
 **Project Name:** SafeSpace 2026 – Check Before Chat  
 **Tagline:** Your Safety. Your Privacy. Your Freedom.  
 **Last Updated:** 2026-11-21  
-**Current Phase:** Phase 7 Complete — Complete Full-Stack Implementation Verified  
-**Next Phase:** Continuous Deployment & Production Telemetry Monitoring
+**Current Phase:** Approved SafeSpace enhancement integration — source implementation complete, live device verification pending
+**Next Phase:** Browser/device QA, production build verification, and backend preference synchronization if required
 
 ---
 

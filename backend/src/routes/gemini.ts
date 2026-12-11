@@ -8,6 +8,7 @@ import {
   startVoiceSession,
   endVoiceSession,
   getMyVoiceSessions,
+  createLiveVoiceToken,
 } from '../controllers/geminiController';
 
 const router = Router();
@@ -26,6 +27,8 @@ router.get('/usage', authMiddleware, getMyAiUsage);
 
 // POST /api/gemini/live/start — Start real-time voice session
 router.post('/live/start', authMiddleware, startVoiceSession);
+
+router.post('/live/token', authMiddleware, createLiveVoiceToken);
 
 // POST /api/gemini/live/end/:id — Conclude real-time voice session
 router.post('/live/end/:id', authMiddleware, endVoiceSession);

@@ -9,13 +9,20 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 
+
 interface TrustedContact {
   id: string;
   name: string;
   phone: string | null;
   email: string | null;
-  telegramChatId: string | null;
+  telegramConnected: boolean;
   createdAt: string;
+}
+
+interface TelegramLink {
+  contactId: string;
+  link: string;
+  expiresAt: string;
 }
 
 export default function TrustedContactsPage() {
@@ -31,7 +38,10 @@ export default function TrustedContactsPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [telegramChatId, setTelegramChatId] = useState('');
+
+
+  const [telegramLink, setTelegramLink] = useState<TelegramLink | null>(null);
+  const [telegramLoadingId, setTelegramLoadingId] = useState<string | null>(null);
 
   const fetchContacts = async () => {
     try {
@@ -55,7 +65,7 @@ export default function TrustedContactsPage() {
     setName('');
     setEmail('');
     setPhone('');
-    setTelegramChatId('');
+
     setFormError('');
     setModalOpen(true);
   };
@@ -65,7 +75,7 @@ export default function TrustedContactsPage() {
     setName(c.name);
     setEmail(c.email || '');
     setPhone(c.phone || '');
-    setTelegramChatId(c.telegramChatId || '');
+
     setFormError('');
     setModalOpen(true);
   };
@@ -84,10 +94,7 @@ export default function TrustedContactsPage() {
       return;
     }
 
-    if (!email.trim() && !phone.trim() && !telegramChatId.trim()) {
-      setFormError('At least one notification channel (Email, Phone, or Telegram) is required');
-      return;
-    }
+
 
     setSubmitting(true);
     try {
@@ -95,7 +102,6 @@ export default function TrustedContactsPage() {
         name: name.trim(),
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
-        telegramChatId: telegramChatId.trim() || undefined,
       };
 
       let res;
@@ -118,12 +124,141 @@ export default function TrustedContactsPage() {
     }
   };
 
+  interface TelegramStatusResponse {
+    connected: boolean;
+  }
+
+  interface TelegramLinkResponse {
+    link: string;
+    expiresAt: string;
+  }
+
+  const handleConnectTelegram = async (contact: TrustedContact) => {
+    setTelegramLoadingId(contact.id);
+    setTelegramLink(null);
+
+    try {
+      const res = await api.post<TelegramLinkResponse>(
+        `/api/users/trusted-contacts/${contact.id}/telegram/link`,
+        {}
+      );
+
+      if (res.success && res.data?.link && res.data?.expiresAt) {
+        setTelegramLink({
+          contactId: contact.id,
+          link: res.data.link,
+          expiresAt: res.data.expiresAt,
+        });
+      } else {
+        alert(res.error || 'Could not generate Telegram invitation');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Telegram connection failed');
+    } finally {
+      setTelegramLoadingId(null);
+    }
+  };
+
+
+
+  const handleCopyTelegramLink = async () => {
+    if (!telegramLink) return;
+
+    if (new Date(telegramLink.expiresAt).getTime() <= Date.now()) {
+      alert('This invitation has expired. Generate a new invitation.');
+      setTelegramLink(null);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(telegramLink.link);
+      alert('Telegram invitation link copied!');
+    } catch {
+      alert('Copy failed. Please select and copy the invitation link manually.');
+    }
+  };
+
+
+
+  const handleRefreshTelegramStatus = async (contact: TrustedContact) => {
+    try {
+      const res = await api.get<TelegramStatusResponse>(
+        `/api/users/trusted-contacts/${contact.id}/telegram`
+      );
+
+      if (!res.success || !res.data) {
+        alert(res.error || 'Could not refresh Telegram status');
+        return;
+      }
+
+      const connected = res.data.connected;
+
+      setContacts((previous) =>
+        previous.map((item) =>
+          item.id === contact.id
+            ? { ...item, telegramConnected: connected }
+            : item
+        )
+      );
+
+      if (connected) {
+        setTelegramLink((previous) =>
+          previous?.contactId === contact.id ? null : previous
+        );
+      }
+    } catch (err: any) {
+      alert(err.message || 'Could not refresh Telegram status');
+    }
+  };
+
+
+  const handleDisconnectTelegram = async (contact: TrustedContact) => {
+    if (!window.confirm(`Disconnect Telegram for ${contact.name}?`)) return;
+
+    setTelegramLoadingId(contact.id);
+
+    try {
+      const res = await api.delete(
+        `/api/users/trusted-contacts/${contact.id}/telegram`
+      );
+
+      if (res.success) {
+        setContacts((previous) =>
+          previous.map((item) =>
+            item.id === contact.id
+              ? { ...item, telegramConnected: false }
+              : item
+          )
+        );
+
+        setTelegramLink((previous) =>
+          previous?.contactId === contact.id ? null : previous
+        );
+      } else {
+        alert(res.error || 'Could not disconnect Telegram');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Telegram disconnection failed');
+    } finally {
+      setTelegramLoadingId(null);
+    }
+  };
+
+
+
+
   const handleDeleteContact = async () => {
     if (!selectedContact) return;
     setSubmitting(true);
     try {
       const res = await api.delete(`/api/users/trusted-contacts/${selectedContact.id}`);
       if (res.success) {
+        const deletedId = selectedContact.id;
+
+        setTelegramLink((previous) =>
+          previous?.contactId === deletedId ? null : previous
+        );
+
         setDeleteConfirmOpen(false);
         setSelectedContact(null);
         await fetchContacts();
@@ -174,7 +309,9 @@ export default function TrustedContactsPage() {
       <div className="p-4 rounded-xl bg-secondary/10 border border-secondary/20 flex items-start gap-3">
         <span className="text-xl">ℹ️</span>
         <div className="text-xs text-text-secondary leading-relaxed">
-          <strong className="text-white">Multi-Channel Redundancy:</strong> We recommend adding both an Email address and Telegram Chat ID for your highest-priority emergency contacts so they receive alerts even if one communication channel experiences delays.
+          <strong className="text-white">Multi-Channel Redundancy:</strong>
+          Add email and phone details where available. Connect Telegram securely
+          using the invitation link for additional emergency notifications.
         </div>
       </div>
 
@@ -247,14 +384,78 @@ export default function TrustedContactsPage() {
                   </span>
                 </div>
 
+
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-text-muted flex items-center gap-1.5">
-                    ✈️ Telegram ID
+                    ✈️ Telegram
                   </span>
-                  <span className="text-white font-mono">
-                    {contact.telegramChatId || <span className="text-text-muted italic">Not configured</span>}
-                  </span>
+
+                  <Badge variant={contact.telegramConnected ? 'success' : 'outline'}>
+                    {contact.telegramConnected ? 'Connected' : 'Not connected'}
+                  </Badge>
                 </div>
+
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {!contact.telegramConnected ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => handleConnectTelegram(contact)}
+                      isLoading={telegramLoadingId === contact.id}
+                      disabled={telegramLoadingId !== null}
+                    >
+                      Connect Telegram
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDisconnectTelegram(contact)}
+                      isLoading={telegramLoadingId === contact.id}
+                      disabled={telegramLoadingId !== null}
+                    >
+                      Disconnect
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleRefreshTelegramStatus(contact)}
+                  >
+                    Refresh Status
+                  </Button>
+                </div>
+
+                {telegramLink?.contactId === contact.id && (
+                  <div className="mt-3 p-3 rounded-lg border border-border bg-secondary/10 space-y-2">
+                    <p className="text-xs text-white font-semibold">
+                      Telegram invitation generated
+                    </p>
+
+                    <p className="text-xs text-text-secondary break-all">
+                      {telegramLink.link}
+                    </p>
+
+                    <p className="text-[10px] text-text-muted">
+                      Expires: {new Date(telegramLink.expiresAt).toLocaleString()}
+                    </p>
+
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleCopyTelegramLink}
+                    >
+                      Copy Invitation Link
+                    </Button>
+
+                    <p className="text-[10px] text-text-secondary">
+                      Share this link privately with the intended contact. They must open it
+                      in Telegram and press Start.
+                    </p>
+                  </div>
+                )}
+
               </div>
             </Card>
           ))}
@@ -299,13 +500,7 @@ export default function TrustedContactsPage() {
             onChange={(e) => setPhone(e.target.value)}
           />
 
-          <Input
-            label="Telegram Chat ID"
-            placeholder="e.g. 123456789"
-            value={telegramChatId}
-            onChange={(e) => setTelegramChatId(e.target.value)}
-            helperText="Your contact can send /start to @SafeSpaceAlertBot to get their numeric ID"
-          />
+
 
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
             <Button

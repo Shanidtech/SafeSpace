@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { getUserData, setUserData, clearUserSession } from '@/lib/auth';
+import { setUserData, clearUserSession } from '@/lib/auth';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -18,6 +18,26 @@ interface UserProfile {
   status: string;
   updatedAt: string;
 }
+
+type EvidencePreferences = {
+  emergencyRecording: boolean;
+  manualRecording: boolean;
+  emergencyPhotos: boolean;
+  gpsHistory: boolean;
+  emergencyTranscript: boolean;
+  incidentSummary: boolean;
+  confirmBeforeWallet: boolean;
+};
+
+const DEFAULT_EVIDENCE_PREFERENCES: EvidencePreferences = {
+  emergencyRecording: true,
+  manualRecording: true,
+  emergencyPhotos: false,
+  gpsHistory: true,
+  emergencyTranscript: false,
+  incidentSummary: false,
+  confirmBeforeWallet: true,
+};
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -36,6 +56,8 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [evidencePreferences, setEvidencePreferences] = useState<EvidencePreferences>(DEFAULT_EVIDENCE_PREFERENCES);
+  const [preferencesMessage, setPreferencesMessage] = useState('');
 
   const fetchProfile = async () => {
     try {
@@ -60,7 +82,19 @@ export default function ProfilePage() {
 
   useEffect(() => {
     fetchProfile();
+    try {
+      const stored = window.localStorage.getItem('safespace-evidence-preferences');
+      if (stored) setEvidencePreferences({ ...DEFAULT_EVIDENCE_PREFERENCES, ...JSON.parse(stored) });
+    } catch {
+      setEvidencePreferences(DEFAULT_EVIDENCE_PREFERENCES);
+    }
   }, []);
+
+  const saveEvidencePreferences = (next: EvidencePreferences) => {
+    setEvidencePreferences(next);
+    window.localStorage.setItem('safespace-evidence-preferences', JSON.stringify(next));
+    setPreferencesMessage('Evidence and recording preferences saved on this device.');
+  };
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,6 +297,30 @@ export default function ProfilePage() {
           </form>
         </Card>
       </div>
+
+      <Card title="Evidence & Recording Preferences">
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-text-secondary">These controls govern the browser-local evidence workflow. Private recordings and pending evidence stay on this device; clearing browser data can remove them.</p>
+          <div className="grid gap-2 md:grid-cols-2">
+            {([
+              ['emergencyRecording', 'Automatic emergency recording'],
+              ['manualRecording', 'Manual recording'],
+              ['emergencyPhotos', 'Emergency photographs'],
+              ['gpsHistory', 'GPS history collection'],
+              ['emergencyTranscript', 'Emergency transcript storage'],
+              ['incidentSummary', 'AI incident summary storage'],
+              ['confirmBeforeWallet', 'Ask before confirming evidence'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border bg-bg-elevated px-3 text-xs text-text-secondary">
+                <span>{label}</span>
+                <input type="checkbox" checked={evidencePreferences[key]} onChange={(event) => saveEvidencePreferences({ ...evidencePreferences, [key]: event.target.checked })} />
+              </label>
+            ))}
+          </div>
+          {preferencesMessage && <p className="text-xs text-success">{preferencesMessage}</p>}
+          <p className="text-[11px] leading-relaxed text-text-muted">Camera permission, browser indicators, and device storage limits always override these preferences. SafeSpace cannot guarantee recording after a browser or device is terminated.</p>
+        </div>
+      </Card>
 
       {/* Privacy Vault Guarantee */}
       <Card title="Privacy & Cryptographic Vault Security">

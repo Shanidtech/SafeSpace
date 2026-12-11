@@ -10,6 +10,12 @@ import {
   deleteTrustedContact,
 } from '../controllers/userController';
 
+import {
+  generateTelegramLink,
+  getTelegramStatus,
+  unlinkTelegram,
+} from '../controllers/telegramController';
+
 const router = Router();
 
 // GET /api/users/me — Get user profile
@@ -32,5 +38,25 @@ router.put('/trusted-contacts/:id', authMiddleware, updateTrustedContact);
 
 // DELETE /api/users/trusted-contacts/:id — Delete trusted contact
 router.delete('/trusted-contacts/:id', authMiddleware, deleteTrustedContact);
+
+
+// Telegram trusted-contact linking
+router.post(
+  '/trusted-contacts/:id/telegram/link',
+  authMiddleware,
+  generateTelegramLink
+);
+
+router.get(
+  '/trusted-contacts/:id/telegram',
+  authMiddleware,
+  getTelegramStatus
+);
+
+router.delete(
+  '/trusted-contacts/:id/telegram',
+  authMiddleware,
+  unlinkTelegram
+);
 
 export default router;

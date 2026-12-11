@@ -19,7 +19,7 @@ export default function UserLoginPage() {
 
   useEffect(() => {
     if (isUserAuthenticated()) {
-      router.push('/dashboard');
+      router.push('/live');
     }
   }, [router]);
 
@@ -40,7 +40,7 @@ export default function UserLoginPage() {
 
       if (res.success && res.data?.accessToken) {
         setUserSession(res.data.accessToken, res.data.refreshToken, res.data.user);
-        router.push('/dashboard');
+        router.push('/live');
       } else {
         setError(res.error || 'Invalid email or password.');
       }

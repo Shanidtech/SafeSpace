@@ -1,0 +1,6 @@
+flowchart LR
+I[Create private incident] --> M[Store owner-scoped metadata]
+M --> U[Multipart evidence upload]
+U --> V[View/update/delete by owner]
+V --> P[User purge]
+M -. future .-> H[Hash and immutable audit record]

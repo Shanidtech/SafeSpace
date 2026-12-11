@@ -2,6 +2,8 @@ import http from 'http';
 import { Server as SocketServer } from 'socket.io';
 import app from './app';
 import { config } from './config';
+import { startTelegramBot, stopTelegramBot } from './services/telegramService';
+import { startJourneyOverdueScheduler, stopJourneyOverdueScheduler } from './services/journeyService';
 
 const httpServer = http.createServer(app);
 
@@ -42,12 +44,23 @@ httpServer.listen(PORT, () => {
   console.log(`\n🛡️  SafeSpace 2026 API running on port ${PORT}`);
   console.log(`   Environment: ${config.env}`);
   console.log(`   Health: http://localhost:${PORT}/health\n`);
+
+  startTelegramBot();
+  startJourneyOverdueScheduler();
+
 });
 
 // Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('[Server] SIGTERM received, shutting down gracefully');
+const gracefulShutdown = async () => {
+  console.log('[Server] Shutting down gracefully');
+
+  await stopTelegramBot();
+  stopJourneyOverdueScheduler();
+
   httpServer.close(() => {
     process.exit(0);
   });
-});
+};
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);

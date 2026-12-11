@@ -1,4 +1,6 @@
 import { Response, NextFunction } from 'express';
+import fs from 'fs/promises';
+import path from 'path';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth';
 
@@ -186,9 +188,24 @@ export const deleteIncident = async (
       return;
     }
 
+    const evidence = await prisma.incidentEvidence.findMany({
+      where: { incidentId },
+      select: { filePath: true },
+    });
+
     await prisma.incidentRecord.delete({
       where: { id: incidentId },
     });
+
+    await Promise.all(
+      evidence.map(async ({ filePath }) => {
+        try {
+          await fs.unlink(filePath);
+        } catch (error: any) {
+          if (error?.code !== 'ENOENT') console.warn('[Evidence cleanup warning]', error);
+        }
+      })
+    );
 
     res.json({
       success: true,
@@ -286,9 +303,60 @@ export const deleteEvidence = async (
       where: { id: evidenceId },
     });
 
+    try {
+      await fs.unlink(existingEvidence.filePath);
+    } catch (error: any) {
+      if (error?.code !== 'ENOENT') console.warn('[Evidence cleanup warning]', error);
+    }
+
     res.json({
       success: true,
       data: { message: 'Evidence file removed successfully' },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/incidents/:id/evidence/:evidenceId/download — Authenticated legacy evidence access
+export const downloadEvidence = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = req.userId;
+    const incidentId = req.params.id as string;
+    const evidenceId = req.params.evidenceId as string;
+
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'Unauthorized' });
+      return;
+    }
+
+    const evidence = await prisma.incidentEvidence.findFirst({
+      where: {
+        id: evidenceId,
+        incidentId,
+        incident: { userId },
+      },
+      include: { incident: { select: { userId: true } } },
+    });
+
+    if (!evidence || evidence.incident.userId !== userId) {
+      res.status(404).json({ success: false, error: 'Evidence not found' });
+      return;
+    }
+
+    const resolvedPath = path.resolve(evidence.filePath);
+    const configuredRoot = path.resolve(process.env.UPLOAD_DIR || './uploads');
+    if (resolvedPath !== configuredRoot && !resolvedPath.startsWith(`${configuredRoot}${path.sep}`)) {
+      res.status(400).json({ success: false, error: 'Invalid evidence path' });
+      return;
+    }
+
+    res.download(resolvedPath, evidence.fileName, (error) => {
+      if (error && !res.headersSent) next(error);
     });
   } catch (err) {
     next(err);

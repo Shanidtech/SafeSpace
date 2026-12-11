@@ -29,7 +29,6 @@ export default function UserDashboardPage() {
 
   // SOS activation state
   const [isActivatingSOS, setIsActivatingSOS] = useState(false);
-  const [sosSuccess, setSosSuccess] = useState(false);
 
   useEffect(() => {
     const checkActiveAlert = async () => {
@@ -44,7 +43,6 @@ export default function UserDashboardPage() {
 
   const handleQuickSOS = async () => {
     setIsActivatingSOS(true);
-    setSosSuccess(false);
 
     let lat: number | null = null;
     let lon: number | null = null;
@@ -72,7 +70,6 @@ export default function UserDashboardPage() {
     });
 
     if (res.success && res.data) {
-      setSosSuccess(true);
       router.push('/emergency');
     } else {
       alert(res.error || 'SOS trigger failed. Please check your network.');
@@ -311,6 +308,21 @@ export default function UserDashboardPage() {
           </Card>
         </Link>
       </div>
+
+      <section className="rounded-2xl border border-primary/25 bg-primary/[0.04] p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-light">Plan ahead</p>
+            <h2 className="mt-1 text-lg font-bold text-white">Everyday safety shortcuts</h2>
+            <p className="mt-1 text-xs text-text-muted">Prepare a monitored journey, a local exit-call simulation, or a short safety lesson.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/journey"><Button size="sm" variant="outline">Journey Guardian</Button></Link>
+            <Link href="/fake-call"><Button size="sm" variant="outline">Fake Call</Button></Link>
+            <Link href="/academy"><Button size="sm" variant="outline">Safety Academy</Button></Link>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

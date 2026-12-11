@@ -9,6 +9,7 @@ import {
   deleteIncident,
   uploadEvidence,
   deleteEvidence,
+  downloadEvidence,
 } from '../controllers/incidentController';
 
 const router = Router();
@@ -30,6 +31,9 @@ router.delete('/:id', authMiddleware, deleteIncident);
 
 // POST /api/incidents/:id/evidence — Upload evidence file
 router.post('/:id/evidence', authMiddleware, upload.single('file'), uploadEvidence);
+
+// Legacy server-side evidence is never public; access requires authenticated ownership.
+router.get('/:id/evidence/:evidenceId/download', authMiddleware, downloadEvidence);
 
 // DELETE /api/incidents/:id/evidence/:evidenceId — Delete evidence file
 router.delete('/:id/evidence/:evidenceId', authMiddleware, deleteEvidence);

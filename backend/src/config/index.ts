@@ -1,7 +1,9 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
-dotenv.config({ path: path.resolve(process.cwd(), '..', '.env') });
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
+dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const required = (key: string): string => {
   const val = process.env[key];
@@ -33,6 +35,10 @@ export const config = {
     apiKey: required('GEMINI_API_KEY'),
   },
 
+  groq: {
+    apiKey: process.env.GROQ_API_KEY || '',
+  },
+
   cors: {
     frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3001',
     adminUrl: process.env.ADMIN_URL || 'http://localhost:3000',
@@ -53,6 +59,7 @@ export const config = {
 
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    botUsername: process.env.TELEGRAM_BOT_USERNAME || 'SafeSpaceEmergencyBot',
   },
 
   rateLimit: {

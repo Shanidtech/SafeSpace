@@ -106,3 +106,22 @@ Using `@google/genai >= 2.29.1` only:
 - **Chat**: General safety Q&A
 
 Usage tracked in `GeminiUsage` model for admin analytics.
+
+## Verified runtime lifecycle
+
+1. The user or admin Next.js app calls the Express API over HTTP. The backend applies Helmet, CORS, body limits, the `/api` rate limiter, then route-specific auth and controller logic.
+2. Controllers use Prisma against MySQL and delegate provider work to Gemini/Groq, Nodemailer, Telegram, or the Journey scheduler.
+3. SOS controllers emit `emergency:alert`, `emergency:location`, and `emergency:resolved` to the admin room. Notification services create in-app records and attempt configured external channels.
+4. The user app may keep device-only evidence in IndexedDB. Server evidence uses Multer storage and the incident/evidence tables.
+
+The Socket.IO server currently accepts `join:user` and `join:admin` events without verifying the socket identity. This is a documented hardening issue, not an authorization guarantee.
+
+## Diagram sources
+
+- [System architecture](../diagrams/system_architecture.mmd)
+- [Authentication](../diagrams/authentication.mmd)
+- [Emergency workflow](../diagrams/emergency_workflow.mmd)
+- [AI architecture](../diagrams/ai_architecture.mmd)
+- [Evidence lifecycle](../diagrams/evidence_lifecycle.mmd)
+- [Journey lifecycle](../diagrams/user_journey.mmd)
+- [Deployment](../diagrams/deployment.mmd)

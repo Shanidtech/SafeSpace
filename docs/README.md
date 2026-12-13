@@ -1,6 +1,19 @@
-# SafeSpace documentation package
+# SafeSpace documentation
 
-`SAFESPACE_MASTER_BLUEPRINT.md` is the source of truth for the generated PDF and hackathon deck. The audit and specialist documents split architecture, features, database, APIs, security and testing for maintainers. `diagrams/` contains editable Mermaid source. `deliverables/` contains the generated PDF, PPTX, speaker-notes PDF and project summary PDF.
+This is the maintained developer documentation for the local SafeSpace source tree. Source code, route declarations, Prisma schema, package scripts, and configuration are authoritative; older audit and presentation material is retained for historical context under `archive/` and the root-level specialist documents.
 
-Implementation status is intentionally conservative. Source code outranks narrative status files; provider, browser-permission and deployment-dependent behavior is not called verified without evidence.
+## Start here
+
+- [Architecture](architecture/ARCHITECTURE.md)
+- [API reference](api/API_DOCUMENTATION.md)
+- [Database schema](database/DATABASE_SCHEMA.md)
+- [Environment variables](configuration/ENVIRONMENT_VARIABLES.md)
+- [Setup guide](deployment/SETUP_GUIDE.md)
+- [Developer guide](development/DEVELOPER_GUIDE.md)
+- [Feature documentation](features/FEATURE_DOCUMENTATION.md)
+- [Security](security/SECURITY.md)
+- [Testing guide](testing/TESTING_GUIDE.md)
+- [Roadmap](ROADMAP.md)
+
+Editable Mermaid sources are in [diagrams](diagrams/). The project deliberately does not include fabricated screenshots or generated SVG diagrams; the README banner is the only maintained visual asset.
 

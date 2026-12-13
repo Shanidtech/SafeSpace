@@ -34,9 +34,11 @@ Copy the root `.env.example` to `backend/.env` and fill in the placeholders. Nev
 
 ## Frontend Variables
 
-Admin and User App share these (set in `.env.local` in each app):
+Admin and User App use this variable (set in `.env.local` in each app):
 
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `NEXT_PUBLIC_API_URL` | Backend API base URL | `http://localhost:5000/api` |
-| `NEXT_PUBLIC_SOCKET_URL` | Socket.io server URL | `http://localhost:5000` |
+| `NEXT_PUBLIC_SOCKET_URL` | Not referenced by the inspected source | Do not document as required |
+
+`ADMIN_SETUP_KEY` is read by the admin setup controller and e2e suite but is absent from `backend/src/config/index.ts`; keep it private and document it as a setup-only controller requirement. `GROQ_API_KEY` is optional in configuration and is used by the AI fallback service when available. SMTP and Telegram values are optional at runtime even though the example file contains placeholders; dispatch is skipped or degraded when providers are not configured.
